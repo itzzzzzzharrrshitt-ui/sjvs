@@ -1,0 +1,62 @@
+rules_version = '2';
+
+// St. John Vianney School — Firestore security rules
+//
+// Public visitors may read published content and create an enquiry.
+// Everything else requires a signed-in staff account (Firebase Authentication).
+//
+// Hardening note: once you are comfortable, replace isStaff() with a custom
+// claim check (request.auth.token.admin == true) and set the claim for each
+// staff user with the set-admin script.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isStaff() {
+      return request.auth != null;
+    }
+
+    function isPublished() {
+      return resource.data.published == true;
+    }
+
+    match /announcements/{id} {
+      allow read: if isPublished() || isStaff();
+      allow write: if isStaff();
+    }
+
+    match /albums/{id} {
+      allow read: if isPublished() || isStaff();
+      allow write: if isStaff();
+    }
+
+    // Always-public content (no draft state)
+    match /toppers/{id}      { allow read: if true; allow write: if isStaff(); }
+    match /mentors/{id}      { allow read: if true; allow write: if isStaff(); }
+    match /facilities/{id}   { allow read: if true; allow write: if isStaff(); }
+    match /testimonials/{id} { allow read: if true; allow write: if isStaff(); }
+    match /birthdays/{id}    { allow read: if true; allow write: if isStaff(); }
+    match /pages/{id}        { allow read: if true; allow write: if isStaff(); }
+    match /disclosure/{id}   { allow read: if true; allow write: if isStaff(); }
+    match /settings/{id}     { allow read: if true; allow write: if isStaff(); }
+
+    // Contact form: anyone may submit, only staff may read the inbox.
+    match /enquiries/{id} {
+      allow create: if request.resource.data.keys().hasAll(['name', 'phone', 'message'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 1
+        && request.resource.data.name.size() < 120
+        && request.resource.data.phone is string
+        && request.resource.data.phone.size() >= 8
+        && request.resource.data.phone.size() <= 20
+        && request.resource.data.message is string
+        && request.resource.data.message.size() > 1
+        && request.resource.data.message.size() < 4000;
+      allow read, update, delete: if isStaff();
+    }
+
+    // Deny everything not explicitly matched above.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
